@@ -120,7 +120,21 @@ window.downloadManualBackup=async function(){
  }catch(e){alert('YEDEK ALINAMADI: '+e.message+' Hiçbir Supabase kaydı değiştirilmedi.');}
  finally{btn.disabled=false;btn.textContent='💾 Yedek Al';}
 };
-function getTable(t){return api('/'+t+'?select=*&order=id.asc')}
+
+async function getTable(t){
+  var rows=[];
+  var offset=0;
+  var pageSize=500;
+  while(true){
+    var page=await api('/'+t+'?select=*&order=id.asc&limit='+pageSize+'&offset='+offset);
+    if(!Array.isArray(page))throw new Error('Veri okunamadı: '+t);
+    if(page.length===0)break;
+    rows=rows.concat(page);
+    offset+=page.length;
+  }
+  return rows;
+}
+
 function cloudLoad(){return Promise.all([getTable('musteriler'),getTable('urunler'),getTable('siparisler'),getTable('tahsilatlar'),getTable('planli_tahsilatlar'),getTable('bakiye_duzenlemeleri')]).then(function(d){var count=0,i,x;for(i=0;i<d.length;i++)count+=(d[i]||[]).length;if(!count){cloudReady=false;throw new Error('Bulutta kayıt bulunamadı; güvenlik için ekleme durduruldu.')}musteriler=(d[0]||[]).map(function(x){return{id:x.id,ad:x.ad,bolge:x.bolge||''}});urunKayitlari=(d[1]||[]).map(function(x){return{id:x.id,ad:x.ad,birim:x.birim||'Adet',maliyet:n(x.maliyet),satis:n(x.satis)}});siparisler=(d[2]||[]).map(function(x){return{id:x.id,musteri:x.musteri,tarih:x.tarih,urun:x.urun,not:x.aciklama||'',birim:x.birim||'Adet',adet:n(x.adet),fiyat:n(x.fiyat),maliyet:n(x.maliyet),diger:!!x.aciklama,teslimEdildi:!!x.teslim_edildi,teslimTarihi:x.teslim_tarihi?String(x.teslim_tarihi).slice(0,10):null,teslimGecmisSilindi:!!x.gecmisten_silindi,olusturan:x.olusturan||'',teslimEden:x.teslim_eden||''}});tahsilatlar=(d[3]||[]).map(function(x){return{musteri:x.musteri,tutar:n(x.tutar),tarih:x.tarih}});planliTahsilatlar=(d[4]||[]).map(function(x){return{id:x.id,musteri:x.musteri,tutar:n(x.tutar),tarih:x.tarih,tahsilEdildi:x.durum==='tahsil_edildi'}});bakiyeDuzenlemeleri=(d[5]||[]).map(function(x){return{id:x.id,musteri:x.musteri,delta:n(x.tutar),islem:x.aciklama||'Bakiye \u0130\u015flemi',not:'',tarih:x.tarih}});cloudReady=true}).catch(function(e){console.error('Supabase ba\u011flant\u0131s\u0131 kurulamad\u0131',e);cloudReady=false;throw e})}
 function n(v){var x=parseFloat(v);return isNaN(x)?0:x}
 function money(v){return n(v).toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2})+' \u20ba'}
