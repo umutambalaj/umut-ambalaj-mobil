@@ -392,7 +392,57 @@ function planIndex(id){for(var i=0;i<planliTahsilatlar.length;i++)if(planliTahsi
 function collectPlan(p){if(p.tahsilEdildi||!p.id)return;if(!confirm(p.musteri+' için '+money(p.tutar)+' tahsilat kaydedilsin mi?'))return;api('/tahsilatlar',{method:'POST',body:JSON.stringify([{musteri:p.musteri,tutar:n(p.tutar),tarih:today()}])}).then(function(){return api('/planli_tahsilatlar?id=eq.'+p.id,{method:'PATCH',body:JSON.stringify({durum:'tahsil_edildi'})})}).then(function(){return cloudLoad()}).then(function(){fillCustomers();renderCurrent();renderPlans();alert('Tahsilat kaydedildi.');}).catch(function(e){alert('İşlem tamamlanamadı: '+e.message+'\nTekrar basmadan önce Cari / Tahsilat listesini kontrol et.');})}
 function deletePlan(p){if(!p.id)return alert('Plan kimliği bulunamadı.');if(!confirm('Plan silinsin mi?'))return;api('/planli_tahsilatlar?id=eq.'+p.id,{method:'DELETE'}).then(function(){return cloudLoad()}).then(function(){renderPlans();alert('Plan silindi.');}).catch(function(e){alert('Plan silinemedi: '+e.message)})}
 window.openProfit=function(){show('profit');setTimeout(function(){E('profitDate').value=today();renderProfit()},0)};
-window.renderProfit=function(){var d=E('profitDate').value,arr=siparisler.filter(function(s){return s.tarih===d}),ciro=0,maliyet=0,h='';for(var i=0;i<arr.length;i++){var s=arr[i],sat=n(s.adet)*n(s.fiyat),mal=n(s.adet)*lineCost(s);ciro+=sat;maliyet+=mal;h+='<div class="item"><b>'+esc(s.musteri)+'</b> \u00b7 '+esc(s.urun)+'<br>'+money(sat)+' \u00b7 K\u00e2r: '+money(sat-mal)+'</div>'}E('revenue').textContent=money(ciro);E('cost').textContent=money(maliyet);E('gain').textContent=money(ciro-maliyet);E('profitList').innerHTML=h?'<div class="card">'+h+'</div>':'<div class="card muted">Bu tarihte sipari\u015f yok.</div>'};
+window.renderProfit=function(){
+  var d=E('profitDate').value;
+  var arr=siparisler.filter(function(s){
+    return s.tarih===d
+  });
+  var ciro=0,maliyet=0,h='';
+  var bolgeler=Object.create(null);
+
+  REGIONS.forEach(function(reg){
+    bolgeler[reg]={ciro:0,maliyet:0};
+  });
+
+  for(var i=0;i<arr.length;i++){
+    var s=arr[i];
+    var sat=n(s.adet)*n(s.fiyat);
+    var mal=n(s.adet)*lineCost(s);
+    var reg=customerRegion(s.musteri)||'Bölgesiz';
+
+    ciro+=sat;
+    maliyet+=mal;
+
+    if(!bolgeler[reg]){
+      bolgeler[reg]={ciro:0,maliyet:0};
+    }
+
+    bolgeler[reg].ciro+=sat;
+    bolgeler[reg].maliyet+=mal;
+
+    h+='<div class="item"><b>'+esc(s.musteri)+'</b> · '+esc(s.urun)+'<br>'+money(sat)+' · Kâr: '+money(sat-mal)+'</div>';
+  }
+
+  E('revenue').textContent=money(ciro);
+  E('cost').textContent=money(maliyet);
+  E('gain').textContent=money(ciro-maliyet);
+
+  var b='<div class="card"><h3>Bölgesel Ciro ve Kâr</h3>';
+
+  Object.keys(bolgeler).forEach(function(reg){
+    var x=bolgeler[reg];
+    var kar=x.ciro-x.maliyet;
+
+    b+='<div class="item"><b>'+esc(reg)+'</b><br>';
+    b+='Ciro: '+money(x.ciro)+'<br>';
+    b+='Maliyet: '+money(x.maliyet)+'<br>';
+    b+='<b style="color:'+(kar<0?'#c62828':'#16734a')+'">Kâr: '+money(kar)+'</b></div>';
+  });
+
+  b+='</div>';
+
+  E('profitList').innerHTML=b+(h?'<div class="card">'+h+'</div>':'<div class="card muted">Bu tarihte sipariş yok.</div>');
+};
 window.openRegions=function(){show('regions');setTimeout(function(){renderRegionFilters();renderRegions()},0)};
 function renderRegionFilters(){var a=['T\u00fcm B\u00f6lgeler'].concat(REGIONS),h='';for(var i=0;i<a.length;i++)h+='<button class="btn small '+(a[i]===selectedRegion?'active':'')+'" data-region="'+i+'">'+esc(a[i])+'</button>';E('regionFilters').innerHTML=h;var bs=E('regionFilters').querySelectorAll('[data-region]');for(var j=0;j<bs.length;j++)bs[j].onclick=function(){selectedRegion=a[parseInt(this.getAttribute('data-region'),10)];renderRegionFilters();renderRegions()}}
 function renderRegions(){var arr=musteriler.filter(function(c){return selectedRegion==='T\u00fcm B\u00f6lgeler'||c.bolge===selectedRegion}).sort(function(a,b){return a.bolge.localeCompare(b.bolge,'tr')||a.ad.localeCompare(b.ad,'tr')}),total=0,h='';for(var i=0;i<arr.length;i++){var b=balance(arr[i].ad);total+=b;h+='<div class="card"><b>'+esc(arr[i].ad)+'</b><div class="muted">'+esc(arr[i].bolge)+'</div><div class="money">'+money(b)+'</div><button class="btn small" data-adjust="'+i+'">\u270f\ufe0f Bakiye \u0130\u015flemi</button></div>'}E('regionTitle').textContent=selectedRegion;E('regionTotal').innerHTML='M\u00fc\u015fteri: <b>'+arr.length+'</b><br>Toplam Bakiye: <b>'+money(total)+'</b>';E('regionList').innerHTML=h||'<div class="card muted">M\u00fc\u015fteri yok.</div>';var bs=E('regionList').querySelectorAll('[data-adjust]');for(var j=0;j<bs.length;j++)bs[j].onclick=function(){balanceAction(arr[parseInt(this.getAttribute('data-adjust'),10)].ad)};renderAdjustmentHistory()}
