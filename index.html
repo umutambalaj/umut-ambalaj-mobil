@@ -236,7 +236,69 @@ function cloudInsert(table,rows,done){
  }).catch(function(e){alert('Kayıt doğrulanamadı: '+e.message+'\nTekrar kaydetmeden önce sayfayı yenileyip kontrol et.');}).then(function(){window.__cloudBusy=false;});
 }
 window.addCustomer=function(){var ad=E('cName').value.trim(),bolge=E('cRegion').value;if(!ad)return alert('Müşteri adını yaz.');if(musteriler.some(function(x){return tr(x.ad)===tr(ad)}))return alert('Müşteri zaten kayıtlı.');cloudInsert('musteriler',[{ad:ad,bolge:bolge}],function(){E('cName').value='';});};
-function listCustomers(){var out='';for(var r=0;r<REGIONS.length;r++){var reg=REGIONS[r],arr=musteriler.filter(function(c){return c.bolge===reg}).sort(function(a,b){return a.ad.localeCompare(b.ad,'tr')});out+='<div class="card"><b>'+esc(reg)+'</b>';if(!arr.length)out+='<div class="muted">Kay\u0131t yok</div>';for(var i=0;i<arr.length;i++){out+='<div class="item"><span>'+esc(arr[i].ad)+'</span><button class="btn small red" style="float:right" data-delcustomer="'+encodeURIComponent(arr[i].ad)+'">Sil</button></div>'}out+='</div>'}E('customerList').innerHTML=out;var bs=E('customerList').querySelectorAll('[data-delcustomer]');for(var j=0;j<bs.length;j++)bs[j].onclick=function(){deleteCustomer(decodeURIComponent(this.getAttribute('data-delcustomer')))}}
+function listCustomers(){
+  var out='';
+  for(var r=0;r<REGIONS.length;r++){
+    var reg=REGIONS[r],arr=musteriler.filter(function(c){
+      return c.bolge===reg
+    }).sort(function(a,b){
+      return a.ad.localeCompare(b.ad,'tr')
+    });
+    out+='<div class="card"><b>'+esc(reg)+'</b>';
+    if(!arr.length)out+='<div class="muted">Kayıt yok</div>';
+    for(var i=0;i<arr.length;i++){
+      out+='<div class="item"><span>'+esc(arr[i].ad)+'</span><button class="btn small red" style="float:right" data-delcustomer="'+encodeURIComponent(arr[i].ad)+'">Sil</button><button class="btn small" style="float:right;margin-right:5px" data-editcustomer="'+encodeURIComponent(arr[i].ad)+'">Düzenle</button></div>';
+    }
+    out+='</div>';
+  }
+  E('customerList').innerHTML=out;
+  var bs=E('customerList').querySelectorAll('[data-delcustomer]');
+  for(var j=0;j<bs.length;j++)bs[j].onclick=function(){
+    deleteCustomer(decodeURIComponent(this.getAttribute('data-delcustomer')))
+  };
+  var es=E('customerList').querySelectorAll('[data-editcustomer]');
+  for(var k=0;k<es.length;k++)es[k].onclick=function(){
+    editCustomer(decodeURIComponent(this.getAttribute('data-editcustomer')))
+  };
+}
+ function editCustomer(name){
+  if(!cloudReady||window.__cloudBusy)
+    return alert('Bulut hazır değil.');
+
+  var yeni=prompt('Yeni müşteri adı:',name);
+  if(yeni===null)return;
+
+  yeni=yeni.trim();
+
+  if(!yeni)return alert('Müşteri adı boş olamaz.');
+  if(yeni===name)return;
+
+  if(!confirm(name+' → '+yeni+'\nMüşteri adı değiştirilsin mi?'))return;
+
+  window.__cloudBusy=true;
+
+  api('/rpc/musteri_adi_duzenle',{
+    method:'POST',
+    body:JSON.stringify({
+      eski_ad:name,
+      yeni_ad:yeni
+    })
+  }).then(function(){
+    return cloudLoad();
+  }).then(function(){
+    if(!cloudReady)throw new Error('Liste yenilenemedi.');
+    fillCustomers();
+    listCustomers();
+    listOrders();
+    renderCurrent();
+    renderPlans();
+    alert('Müşteri adı güncellendi.');
+  }).catch(function(e){
+    alert('İşlem doğrulanamadı: '+e.message);
+  }).then(function(){
+    window.__cloudBusy=false;
+  });
+}
 function deleteCustomer(name){
  if(!cloudReady||window.__cloudBusy)return alert('Bulut hazır değil.');
  var c=musteriler.find(function(x){return x.ad===name});
